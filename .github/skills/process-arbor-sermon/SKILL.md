@@ -61,6 +61,20 @@ already been extracted into chunks, do **not** pass its original offset to
 Whisper as an input offset; that option skips that many milliseconds of the
 chunk. Preserve timestamped JSON/SRT/text output.
 
+Create a chunk manifest recording, for every transcription file, its source
+start time, source end time, and the corresponding output paths. The manifest
+is authoritative for assembly. Never concatenate Whisper `.txt` files or
+treat their line wrapping as editorial paragraphs. Assemble from timestamped
+segments in the manifest, preserving each segment's absolute source time until
+the editorial transcript is complete.
+
+Use a short overlap or an independent boundary clip between adjacent final
+transcription chunks. At every chunk join, compare the preceding and following
+timestamped segments. If a sentence continues across the join, merge the
+segments before paragraphing; if either side is a fragment, do not publish it
+as prose until the source audio resolves the join. Repeated words or phrases
+at a join are accidental unless the audio confirms intentional repetition.
+
 Do not accept a full-service transcript merely because Whisper exited
 successfully. Read samples from the early, middle, and late service. If text
 is repeated across long intervals, unrelated, or otherwise hallucinatory,
@@ -174,6 +188,23 @@ claims, or replacement Scripture wording that the speaker did not say.
   their antecedent from the selected transcript opening. Do not treat
   line-wrapped ASR output as editorial paragraphs: reflow it into complete
   sentences first;
+- audit **every** final-transcription chunk boundary before upload, not only
+  early, middle, and late samples. For each join, inspect the final
+  timestamped segment before the join, the first timestamped segment after it,
+  and the corresponding source audio. Record the audit result in the handoff
+  note. A join that contains a duplicated phrase, a stranded fragment, a
+  sentence split across paragraphs, or an unexplained lowercase continuation
+  is a release blocker;
+- run a deterministic transcript lint before upload. It must fail on prose
+  paragraphs that start with a lowercase word, end with a stranded conjunction
+  or fragment, contain an unbalanced quotation, or repeat the same
+  three-or-more-word sequence across an adjacent paragraph without an
+  intentional repetition marker. It must also verify that every final chunk
+  boundary was reviewed and that no raw chunk-file concatenation was used;
+- when a lint failure or boundary review is unresolved, return to the
+  timestamped chunk/SRT/JSON output and source audio. Do not repair the text
+  by guessing, silently deleting uncertain wording, or approving the
+  transcript because the site build succeeds;
 - when the speaker explicitly cites, paraphrases, or reads Scripture, put a
   Scripture card immediately **before** that citation. Use the free NET Bible
   text, provide the reference and `(NET)` in the footer, and follow the
@@ -254,6 +285,11 @@ After approval, run the repository's `./encode-sermon.sh` with the full
 front-matter title, speaker, processed WAV, and chosen MP3 filename. Capture
 its stdout exactly: it provides `podcast`, `podcast_bytes`, and
 `podcast_duration`.
+
+Before invoking the encoder, confirm the handoff record includes the chunk
+manifest location, the all-boundaries audit result, transcript-lint result,
+and the final early/middle/late master transcription checks. Do not upload
+when any transcript boundary remains unresolved.
 
 `encode-sermon.sh` currently uploads both the encoded MP3 and its supplied
 original input via `scp`. Treat this as intentional only when the supplied WAV
